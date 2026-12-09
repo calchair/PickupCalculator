@@ -498,6 +498,91 @@
     ctx.stroke();
   }
 
+  function drawBars() {
+    const cv = $('barsChart');
+    const { ctx, w, h } = sizeCanvas(cv);
+    ctx.clearRect(0, 0, w, h);
+    const M = { l: 40, r: 10, t: 20, b: 36 };
+    const cw = w - M.l - M.r, ch = h - M.t - M.b;
+    if (!lastCurve) return;
+    const n = state.zones.length;
+    const colW = cw / n;
+    const data = state.zones.map(z => {
+      let sum = 0, cnt = 0, mn = Infinity, mx = -Infinity;
+      for (let k = 0; k < lastCurve.freqs.length; k++) {
+        const f = lastCurve.freqs[k];
+        if (f < z.f1 || f > z.f2) continue;
+        const d = lastCurve.db[k];
+        sum += d; cnt++;
+        if (d < mn) mn = d;
+        if (d > mx) mx = d;
+      }
+      return { mean: cnt ? sum / cnt : 0, min: cnt ? mn : 0, max: cnt ? mx : 0, empty: !cnt };
+    });
+    let lo = Infinity, hi = -Infinity;
+    state.zones.forEach((z, i) => {
+      lo = Math.min(lo, z.min, data[i].min);
+      hi = Math.max(hi, z.max, data[i].max);
+    });
+    lo = Math.floor(lo - 3);
+    hi = Math.ceil(hi + 3);
+    const yOf = d => M.t + (hi - d) / (hi - lo) * ch;
+
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    for (let d = Math.ceil(lo / 3) * 3; d <= hi; d += 3) {
+      const y = yOf(d);
+      ctx.strokeStyle = Math.abs(d) < 0.001 ? 'rgba(255,255,255,.18)' : 'rgba(255,255,255,.07)';
+      ctx.beginPath(); ctx.moveTo(M.l, y); ctx.lineTo(M.l + cw, y); ctx.stroke();
+      ctx.fillStyle = '#8b98a9';
+      ctx.fillText(d + '', M.l - 6, y);
+    }
+
+    const short = ['Basse', 'Ba-md', 'Md-bas', 'Md-haut', 'Aig-b', 'Aig-h'];
+    state.zones.forEach((z, i) => {
+      const x0 = M.l + i * colW, x1 = x0 + colW;
+      const bw = Math.min(colW * 0.55, 90);
+      const bx = x0 + (colW - bw) / 2;
+      const yMaxL = yOf(Math.min(z.max, hi));
+      const yMinL = yOf(Math.max(z.min, lo));
+      ctx.fillStyle = 'rgba(46,204,113,.13)';
+      ctx.fillRect(bx, yMaxL, bw, yMinL - yMaxL);
+      const d = data[i];
+      const barTop = yOf(Math.min(Math.max(d.mean, lo), hi));
+      const base = yOf(lo);
+      const ok = d.mean <= z.max + 0.05 && d.mean >= z.min - 0.05;
+      ctx.fillStyle = ok ? '#4da3ff' : '#ff5d5d';
+      ctx.fillRect(bx, barTop, bw, base - barTop);
+      ctx.strokeStyle = 'rgba(255,255,255,.25)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(bx, yOf(d.max));
+      ctx.lineTo(bx + bw, yOf(d.max));
+      ctx.moveTo(bx, yOf(d.min));
+      ctx.lineTo(bx + bw, yOf(d.min));
+      ctx.stroke();
+      ctx.fillStyle = ok ? '#e6edf3' : '#ff5d5d';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+      ctx.font = '600 12px system-ui, sans-serif';
+      ctx.fillText(fmtDb(d.mean), x0 + colW / 2, Math.max(barTop - 4, 12));
+      ctx.font = '11px system-ui, sans-serif';
+      ctx.fillStyle = '#8b98a9';
+      ctx.textBaseline = 'top';
+      ctx.fillText(short[i], x0 + colW / 2, M.t + ch + 6);
+      ctx.fillText('max ' + fmtDb(d.max), x0 + colW / 2, M.t + ch + 20);
+    });
+
+    ctx.strokeStyle = 'rgba(255,255,255,.15)';
+    ctx.strokeRect(M.l, M.t, cw, ch);
+    ctx.save();
+    ctx.translate(12, M.t + ch / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#8b98a9'; ctx.font = '11px system-ui, sans-serif';
+    ctx.fillText('Niveau moyen (dB)', 0, 0);
+    ctx.restore();
+  }
+
   function bindChartHover() {
     const cv = $('freqChart'), tip = $('chartTip');
     function onMove(e) {
@@ -831,12 +916,27 @@
     updateSummary(curve);
     updateZoneBadges(curve);
     drawZoneCharts();
-    drawFreqChart();
+    if (viewMode === 'bars') {
+      $('chartTip').hidden = true;
+      drawBars();
+    } else {
+      drawFreqChart();
+    }
     const active = document.querySelector('.tabpage.active').id;
     if (active === 'tab-compare') drawCompareChart();
     if (active === 'tab-spec') drawSpectrogram();
     if (active === 'tab-time') drawTimeChart();
     saveState();
+  }
+
+  let viewMode = 'curve';
+  function setView(v) {
+    viewMode = v;
+    $('viewCurve').classList.toggle('active', v === 'curve');
+    $('viewBars').classList.toggle('active', v === 'bars');
+    $('curveWrap').hidden = v !== 'curve';
+    $('barsWrap').hidden = v !== 'bars';
+    scheduleRefresh();
   }
 
   window.addEventListener('resize', scheduleRefresh);
@@ -856,6 +956,8 @@
     specSel.appendChild(o);
   });
   specSel.addEventListener('change', scheduleRefresh);
+  $('viewCurve').addEventListener('click', () => setView('curve'));
+  $('viewBars').addEventListener('click', () => setView('bars'));
   renderCompare();
   refresh();
 })();
