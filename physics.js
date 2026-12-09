@@ -12,10 +12,19 @@ const Physics = (() => {
   const AMP_INPUT_R = 1e6;
   const BOBBIN_MARGIN = 16;
   const SPAN_BY_STRINGS = { 6: 50, 7: 59, 8: 68, 10: 86 };
+  const PU_TYPES = {
+    single: { label: 'Single coil', coils: 1, margin: 16 },
+    humbucker: { label: 'Humbucker (2 bobines série)', coils: 2, margin: 16 },
+    p90: { label: 'P-90', coils: 1, margin: 34 },
+    p94: { label: 'P-94 (format humbucker)', coils: 1, margin: 16 }
+  };
 
   function wireDiameterMm(awg) { return AWG_DIAM[awg] || AWG_DIAM[42]; }
 
-  function computeMtl(poleSpan) { return 2 * (poleSpan + BOBBIN_MARGIN); }
+  function computeMtl(poleSpan, type) {
+    const m = (PU_TYPES[type] || PU_TYPES.single).margin;
+    return 2 * (poleSpan + m);
+  }
 
   function computeRdc(turns, awg, mtlMm, wind) {
     const d = wireDiameterMm(awg) * 1e-3;
@@ -71,11 +80,13 @@ const Physics = (() => {
   }
 
   function getDerived(params) {
-    const mtl = computeMtl(params.poleSpan != null ? params.poleSpan : SPAN_BY_STRINGS[6]);
+    const type = PU_TYPES[params.type] ? params.type : 'single';
+    const t = PU_TYPES[type];
+    const mtl = computeMtl(params.poleSpan != null ? params.poleSpan : SPAN_BY_STRINGS[6], type);
     const rdc = params.rdcOv != null ? params.rdcOv : computeRdc(params.turns, params.awg, mtl, params.wind);
     const inductance = params.lOv != null ? params.lOv : computeL(params.turns, params.magnet);
-    const cp = params.cOv != null ? params.cOv : computeCp(params.turns, params.awg, params.wind, params.coils);
-    return { rdc, inductance, cp, mtl };
+    const cp = params.cOv != null ? params.cOv : computeCp(params.turns, params.awg, params.wind, t.coils);
+    return { rdc, inductance, cp, mtl, type };
   }
 
   function responseCurve(p, n) {
@@ -134,69 +145,99 @@ const Physics = (() => {
   }
 
   const PRESETS = {
-    strat: {
-      name: 'Single-coil vintage (Strat)',
-      turns: 7800, awg: 42, wind: 'compact', poleSpan: 52, magnet: 'alnico5', coils: 1,
+    stratNeck: {
+      name: 'Strat vintage — manche',
+      turns: 7900, awg: 42, wind: 'compact', poleSpan: 50, magnet: 'alnico5', coils: 1, type: 'single',
       potVol: 250000, volPos: 10, potTone: 250000, tonePos: 10, toneCap: 22e-9, cabPf: 500,
       rdcOv: null, lOv: null, cOv: null
     },
+    stratMid: {
+      name: 'Strat vintage — middle',
+      turns: 7800, awg: 42, wind: 'compact', poleSpan: 52, magnet: 'alnico5', coils: 1, type: 'single',
+      potVol: 250000, volPos: 10, potTone: 250000, tonePos: 10, toneCap: 22e-9, cabPf: 500,
+      rdcOv: null, lOv: null, cOv: null
+    },
+    stratBridge: {
+      name: 'Strat vintage — chevalet',
+      turns: 8300, awg: 42, wind: 'compact', poleSpan: 52, magnet: 'alnico5', coils: 1, type: 'single',
+      potVol: 250000, volPos: 10, potTone: 250000, tonePos: 10, toneCap: 22e-9, cabPf: 500,
+      rdcOv: null, lOv: null, cOv: null
+    },
+    pv65: {
+      name: "Fender Pure Vintage '65 (Strat)",
+      turns: 8100, awg: 42, wind: 'regular', poleSpan: 52, magnet: 'alnico5', coils: 1, type: 'single',
+      potVol: 250000, volPos: 10, potTone: 250000, tonePos: 10, toneCap: 22e-9, cabPf: 500,
+      rdcOv: null, lOv: null, cOv: null
+    },
+    p90Neck: {
+      name: 'P-90 — manche',
+      turns: 8300, awg: 42, wind: 'compact', poleSpan: 52, magnet: 'alnico5', coils: 1, type: 'p90',
+      potVol: 500000, volPos: 10, potTone: 500000, tonePos: 10, toneCap: 22e-9, cabPf: 400,
+      rdcOv: null, lOv: 5.3, cOv: null
+    },
+    p90Bridge: {
+      name: 'P-90 — chevalet',
+      turns: 9350, awg: 42, wind: 'compact', poleSpan: 52, magnet: 'alnico5', coils: 1, type: 'p90',
+      potVol: 500000, volPos: 10, potTone: 500000, tonePos: 10, toneCap: 22e-9, cabPf: 400,
+      rdcOv: null, lOv: 5.7, cOv: null
+    },
     paf: {
       name: 'Humbucker PAF',
-      turns: 11200, awg: 42, wind: 'regular', poleSpan: 50, magnet: 'alnico2', coils: 2,
+      turns: 11200, awg: 42, wind: 'regular', poleSpan: 50, magnet: 'alnico2', coils: 2, type: 'humbucker',
       potVol: 500000, volPos: 10, potTone: 500000, tonePos: 10, toneCap: 22e-9, cabPf: 400,
       rdcOv: null, lOv: null, cOv: null
     },
     hot: {
       name: 'Hot humbucker moderne',
-      turns: 13000, awg: 43, wind: 'compact', poleSpan: 52, magnet: 'ceramic', coils: 2,
+      turns: 13000, awg: 43, wind: 'compact', poleSpan: 52, magnet: 'ceramic', coils: 2, type: 'humbucker',
       potVol: 500000, volPos: 10, potTone: 500000, tonePos: 10, toneCap: 47e-9, cabPf: 400,
       rdcOv: null, lOv: null, cOv: null
     },
     tele: {
       name: 'Tele bridge vintage',
-      turns: 8200, awg: 42, wind: 'compact', poleSpan: 52, magnet: 'alnico3', coils: 1,
+      turns: 8200, awg: 42, wind: 'compact', poleSpan: 52, magnet: 'alnico3', coils: 1, type: 'single',
       potVol: 250000, volPos: 10, potTone: 250000, tonePos: 10, toneCap: 47e-9, cabPf: 500,
       rdcOv: null, lOv: null, cOv: null
     },
-    p90: {
-      name: 'P-90',
-      turns: 10500, awg: 42, wind: 'compact', poleSpan: 52, magnet: 'alnico4', coils: 1,
-      potVol: 500000, volPos: 10, potTone: 500000, tonePos: 10, toneCap: 22e-9, cabPf: 400,
-      rdcOv: null, lOv: 5.5, cOv: null
-    },
     pv65: {
       name: "Fender Pure Vintage '65 (Strat)",
-      turns: 8100, awg: 42, wind: 'regular', poleSpan: 52, magnet: 'alnico5', coils: 1,
+      turns: 8100, awg: 42, wind: 'regular', poleSpan: 52, magnet: 'alnico5', coils: 1, type: 'single',
       potVol: 250000, volPos: 10, potTone: 250000, tonePos: 10, toneCap: 22e-9, cabPf: 500,
       rdcOv: null, lOv: null, cOv: null
     },
     jb: {
       name: 'Seymour Duncan SH-4 JB (chevalet)',
-      turns: 19000, awg: 42, wind: 'compact', poleSpan: 50, magnet: 'alnico5', coils: 2,
+      turns: 19000, awg: 42, wind: 'compact', poleSpan: 50, magnet: 'alnico5', coils: 2, type: 'humbucker',
       potVol: 500000, volPos: 10, potTone: 500000, tonePos: 10, toneCap: 22e-9, cabPf: 400,
       rdcOv: 16400, lOv: null, cOv: null
     },
     jazz: {
       name: 'Seymour Duncan SH-2 Jazz (manche)',
-      turns: 10400, awg: 42, wind: 'regular', poleSpan: 50, magnet: 'alnico5', coils: 2,
+      turns: 10400, awg: 42, wind: 'regular', poleSpan: 50, magnet: 'alnico5', coils: 2, type: 'humbucker',
       potVol: 500000, volPos: 10, potTone: 500000, tonePos: 10, toneCap: 22e-9, cabPf: 400,
       rdcOv: null, lOv: null, cOv: null
     },
     df: {
       name: 'Seymour Duncan Dirty Fingers (SH-8, chevalet)',
-      turns: 16450, awg: 42, wind: 'compact', poleSpan: 50, magnet: 'ceramic', coils: 2,
+      turns: 16450, awg: 42, wind: 'compact', poleSpan: 50, magnet: 'ceramic', coils: 2, type: 'humbucker',
       potVol: 500000, volPos: 10, potTone: 500000, tonePos: 10, toneCap: 22e-9, cabPf: 400,
       rdcOv: 14610, lOv: null, cOv: null
     },
-    gibson59: {
-      name: "Gibson '59 PAF (chevalet)",
-      turns: 11900, awg: 42, wind: 'regular', poleSpan: 50, magnet: 'alnico4', coils: 2,
+    gibson59Neck: {
+      name: "Gibson '59 PAF — manche",
+      turns: 10650, awg: 42, wind: 'regular', poleSpan: 50, magnet: 'alnico4', coils: 2, type: 'humbucker',
+      potVol: 500000, volPos: 10, potTone: 500000, tonePos: 10, toneCap: 22e-9, cabPf: 400,
+      rdcOv: null, lOv: null, cOv: null
+    },
+    gibson59Bridge: {
+      name: "Gibson '59 PAF — chevalet",
+      turns: 11900, awg: 42, wind: 'regular', poleSpan: 50, magnet: 'alnico4', coils: 2, type: 'humbucker',
       potVol: 500000, volPos: 10, potTone: 500000, tonePos: 10, toneCap: 22e-9, cabPf: 400,
       rdcOv: null, lOv: null, cOv: null
     },
     superD: {
       name: 'DiMarzio Super Distortion (DP100)',
-      turns: 14600, awg: 43, wind: 'compact', poleSpan: 52, magnet: 'ceramic', coils: 2,
+      turns: 14600, awg: 43, wind: 'compact', poleSpan: 52, magnet: 'ceramic', coils: 2, type: 'humbucker',
       potVol: 500000, volPos: 10, potTone: 500000, tonePos: 10, toneCap: 22e-9, cabPf: 400,
       rdcOv: null, lOv: 6.6, cOv: null
     }
@@ -205,7 +246,7 @@ const Physics = (() => {
   return {
     RHO_CU, AWG_DIAM, MAGNET_LABELS, WIND_TYPES, AMP_INPUT_R,
     wireDiameterMm, computeMtl, computeRdc, computeL, computeCp, getDerived,
-    BOBBIN_MARGIN, SPAN_BY_STRINGS,
+    BOBBIN_MARGIN, SPAN_BY_STRINGS, PU_TYPES,
     transfer, responseCurve, findPeak, estimateQ, stepResponse, responseDuration,
     PRESETS, cAbs
   };

@@ -18,7 +18,7 @@
   const FREQ_LABELS = { 50: '50', 100: '100', 200: '200', 500: '500', 1000: '1k', 2000: '2k', 5000: '5k', 10000: '10k', 20000: '20k' };
 
   const state = {
-    params: Object.assign({}, Physics.PRESETS.strat, { name: undefined }),
+    params: Object.assign({}, Physics.PRESETS.stratBridge, { name: undefined }),
     zones: JSON.parse(JSON.stringify(ZONE_DEFAULTS)),
     saved: []
   };
