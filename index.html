@@ -39,8 +39,22 @@
         <select id="wind"></select>
       </div>
       <div class="ctl">
-        <label>Longueur moyenne de spire <output id="mtlOut"></output></label>
-        <input type="range" id="mtl" min="90" max="300" step="5">
+        <label>Nombre de cordes</label>
+        <select id="cordes">
+          <option value="6">6 cordes</option>
+          <option value="7">7 cordes</option>
+          <option value="8">8 cordes</option>
+          <option value="10">10 cordes</option>
+        </select>
+      </div>
+      <div class="ctl">
+        <label>Entre-axe des plots <output id="poleSpanOut"></output></label>
+        <input type="range" id="poleSpan" min="40" max="120" step="0.1">
+        <div class="quick">
+          <button class="qbtn" data-span="49.7">49.7</button>
+          <button class="qbtn" data-span="50">50</button>
+          <button class="qbtn" data-span="52">52</button>
+        </div>
       </div>
     </section>
 
@@ -117,6 +131,7 @@
         <div><span>RDC</span><b id="sumRdc"></b></div>
         <div><span>Inductance</span><b id="sumL"></b></div>
         <div><span>Capa. parasite</span><b id="sumC"></b></div>
+        <div><span>L. moy. spire</span><b id="sumMtl"></b></div>
         <div><span>Pic f₀</span><b id="sumF0"></b></div>
         <div><span>Amplitude pic</span><b id="sumPeak"></b></div>
         <div><span>Q (estimé)</span><b id="sumQ"></b></div>
@@ -134,7 +149,7 @@
 
     <div id="tab-curve" class="tabpage active">
       <div class="chart-wrap"><canvas id="freqChart"></canvas><div id="chartTip" class="tip" hidden></div></div>
-      <p class="hint">Glissez le doigt ou la souris sur le graphique pour lire fréquence / niveau. Bandes colorées : zones de confort (limites éditables ci-dessous).</p>
+      <p class="hint">Glissez le doigt ou la souris sur le graphique pour lire fréquence / niveau. Bandes colorées : zones de confort — ajustez les limites en tirant les lignes pointillées dans les mini-graphiques ci-dessous.</p>
       <div id="zonesPanel"></div>
     </div>
 

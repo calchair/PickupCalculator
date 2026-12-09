@@ -22,13 +22,20 @@
     zones: JSON.parse(JSON.stringify(ZONE_DEFAULTS)),
     saved: []
   };
+  let lastCurve = null;
 
   function loadState() {
     try {
       const raw = localStorage.getItem(STORE_KEY);
       if (!raw) return;
       const s = JSON.parse(raw);
-      if (s.params) Object.assign(state.params, s.params);
+      if (s.params) {
+        if (s.params.mtl != null && s.params.poleSpan == null) {
+          s.params.poleSpan = Math.min(Math.max(s.params.mtl / 2 - Physics.BOBBIN_MARGIN, 40), 120);
+          delete s.params.mtl;
+        }
+        Object.assign(state.params, s.params);
+      }
       if (Array.isArray(s.zones) && s.zones.length === 6) state.zones = s.zones;
       if (Array.isArray(s.saved)) state.saved = s.saved;
     } catch (e) { /* ignore */ }
@@ -84,8 +91,7 @@
     { id: 'turns', out: 'turnsOut', fmt: v => Math.round(v), get: p => p.turns, set: (p, v) => { p.turns = +v; } },
     { id: 'awg', get: p => p.awg, set: (p, v) => { p.awg = +v; } },
     { id: 'wind', get: p => p.wind, set: (p, v) => { p.wind = v; } },
-    { id: 'mtl', out: 'mtlOut', fmt: v => Math.round(v) + ' mm', get: p => p.mtl, set: (p, v) => { p.mtl = +v; } },
-    { id: 'magnet', get: p => p.magnet, set: (p, v) => { p.magnet = v; } },
+    { id: 'poleSpan', out: 'poleSpanOut', fmt: v => (+v).toFixed(1) + ' mm', get: p => p.poleSpan, set: (p, v) => { p.poleSpan = +v; } },    { id: 'magnet', get: p => p.magnet, set: (p, v) => { p.magnet = v; } },
     { id: 'potVol', get: p => String(p.potVol), set: (p, v) => { p.potVol = +v; } },
     { id: 'volPos', out: 'volPosOut', fmt: v => v + '/10', get: p => p.volPos, set: (p, v) => { p.volPos = +v; } },
     { id: 'potTone', get: p => String(p.potTone), set: (p, v) => { p.potTone = +v; } },
@@ -139,6 +145,20 @@
       syncControls();
       scheduleRefresh();
     });
+    $('cordes').addEventListener('change', e => {
+      const n = +e.target.value;
+      const span = Physics.SPAN_BY_STRINGS[n] || Physics.SPAN_BY_STRINGS[6];
+      state.params.poleSpan = span;
+      syncControls();
+      scheduleRefresh();
+    });
+    document.querySelectorAll('.qbtn').forEach(b => {
+      b.addEventListener('click', () => {
+        state.params.poleSpan = +b.dataset.span;
+        syncControls();
+        scheduleRefresh();
+      });
+    });
     $('saveConfigBtn').addEventListener('click', saveCurrentConfig);
     $('exportBtn').addEventListener('click', exportJson);
     $('importBtn').addEventListener('click', () => $('importFile').click());
@@ -158,6 +178,13 @@
       el.value = c.get(state.params);
       if (c.out) $(c.out).textContent = c.fmt(+el.value);
     });
+    const span = state.params.poleSpan != null ? state.params.poleSpan : Physics.SPAN_BY_STRINGS[6];
+    let best = 6, bestD = Infinity;
+    Object.entries(Physics.SPAN_BY_STRINGS).forEach(([n, s]) => {
+      const d = Math.abs(s - span);
+      if (d < bestD) { bestD = d; best = n; }
+    });
+    $('cordes').value = String(best);
     OVERRIDES.forEach(o => {
       const on = $(o.on), num = $(o.num);
       const has = state.params[o.key] != null;
@@ -178,6 +205,7 @@
           <div><div class="zname">${esc(z.name)}</div><div class="zrange" id="zrange-${i}"></div></div>
           <span class="badge" id="zbadge-${i}"></span>
         </div>
+        <div class="zchart-wrap"><canvas id="zchart-${i}"></canvas></div>
         <div class="zfields">
           <div><label>Min (Hz)</label><input type="number" id="zf1-${i}" step="10"></div>
           <div><label>Max (Hz)</label><input type="number" id="zf2-${i}" step="10"></div>
@@ -186,6 +214,7 @@
         </div>
         <div class="zstat" id="zstat-${i}"></div>`;
       panel.appendChild(div);
+      bindZoneChartDrag(i);
       ['f1', 'f2', 'min', 'max'].forEach(k => {
         const inp = $('z' + k + '-' + i);
         inp.value = z[k];
@@ -201,6 +230,123 @@
     state.zones.forEach((z, i) => {
       $('zrange-' + i).textContent = fmtF(z.f1) + ' – ' + fmtF(z.f2);
     });
+  }
+
+  function drawZoneChart(i) {
+    const cv = $('zchart-' + i);
+    if (!cv || !lastCurve) return;
+    const z = state.zones[i];
+    const { ctx, w, h } = sizeCanvas(cv);
+    ctx.clearRect(0, 0, w, h);
+    const M = { l: 38, r: 8, t: 8, b: 8 };
+    const cw = w - M.l - M.r, ch = h - M.t - M.b;
+    const f1 = Math.max(z.f1, FMIN), f2 = Math.min(z.f2, FMAX);
+    const idx = [];
+    for (let k = 0; k < lastCurve.freqs.length; k++) {
+      if (lastCurve.freqs[k] >= f1 && lastCurve.freqs[k] <= f2) idx.push(k);
+    }
+    if (idx.length < 2) {
+      ctx.fillStyle = '#8b98a9'; ctx.font = '11px system-ui';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('Bande hors plage', M.l + cw / 2, M.t + ch / 2);
+      return;
+    }
+    let lo = Math.min(z.min, z.max) - 2, hi = Math.max(z.min, z.max) + 2;
+    idx.forEach(k => {
+      const d = lastCurve.db[k];
+      if (d < lo) lo = d - 1;
+      if (d > hi) hi = d + 1;
+    });
+    const xOfF = f => M.l + Math.log(f / f1) / Math.log(f2 / f1) * cw;
+    const yOfDb = d => M.t + (hi - d) / (hi - lo) * ch;
+
+    ctx.fillStyle = 'rgba(46,204,113,.13)';
+    ctx.fillRect(M.l, yOfDb(z.max), cw, yOfDb(z.min) - yOfDb(z.max));
+    ctx.strokeStyle = 'rgba(46,204,113,.6)';
+    ctx.setLineDash([4, 3]); ctx.lineWidth = 1.4;
+    [z.max, z.min].forEach(lim => {
+      ctx.beginPath(); ctx.moveTo(M.l, yOfDb(lim)); ctx.lineTo(M.l + cw, yOfDb(lim)); ctx.stroke();
+    });
+    ctx.setLineDash([]);
+    ctx.font = '10px system-ui'; ctx.fillStyle = '#2ecc71';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+    ctx.fillText('max ' + fmtDb(z.max), M.l + 4, yOfDb(z.max) - 2);
+    ctx.textBaseline = 'top';
+    ctx.fillText('min ' + fmtDb(z.min), M.l + 4, yOfDb(z.min) + 2);
+
+    ctx.lineWidth = 2; ctx.lineJoin = 'round';
+    let prevOk = null;
+    for (let j = 0; j < idx.length; j++) {
+      const k = idx[j];
+      const d = lastCurve.db[k];
+      const ok = d <= z.max + 0.05 && d >= z.min - 0.05;
+      if (prevOk === null || ok !== prevOk) {
+        ctx.strokeStyle = ok ? '#4da3ff' : '#ff5d5d';
+        ctx.beginPath();
+        if (j > 0) {
+          const p = idx[j - 1];
+          ctx.moveTo(xOfF(lastCurve.freqs[p]), yOfDb(lastCurve.db[p]));
+        } else {
+          ctx.moveTo(xOfF(lastCurve.freqs[k]), yOfDb(d));
+        }
+        prevOk = ok;
+      }
+      ctx.lineTo(xOfF(lastCurve.freqs[k]), yOfDb(d));
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = 'rgba(255,255,255,.15)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(M.l, M.t, cw, ch);
+
+    cv._geom = { xOfF, yOfDb, M, cw, ch, lo, hi };
+  }
+
+  function drawZoneCharts() {
+    state.zones.forEach((z, i) => drawZoneChart(i));
+  }
+
+  function bindZoneChartDrag(i) {
+    const cv = $('zchart-' + i);
+    if (!cv) return;
+    function dbAt(e) {
+      const g = cv._geom;
+      if (!g) return null;
+      const rect = cv.getBoundingClientRect();
+      const y = (e.touches ? e.touches[0].clientY : e.clientY) - rect.top;
+      const d = g.hi - (y - g.M.t) / g.ch * (g.hi - g.lo);
+      return { db: Math.min(Math.max(d, g.lo + 0.5), g.hi - 0.5), y };
+    }
+    cv.addEventListener('pointerdown', e => {
+      const g = cv._geom;
+      if (!g) return;
+      const r = dbAt(e);
+      if (r == null) return;
+      const z = state.zones[i];
+      const dMax = Math.abs(r.y - g.yOfDb(z.max));
+      const dMin = Math.abs(r.y - g.yOfDb(z.min));
+      cv._drag = dMax <= dMin ? 'max' : 'min';
+      cv.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    cv.addEventListener('pointermove', e => {
+      if (!cv._drag) return;
+      const r = dbAt(e);
+      if (r == null) return;
+      const z = state.zones[i];
+      if (cv._drag === 'max') {
+        z.max = Math.max(r.db, z.min + 0.5);
+        $('zmax-' + i).value = z.max.toFixed(1);
+      } else {
+        z.min = Math.min(r.db, z.max - 0.5);
+        $('zmin-' + i).value = z.min.toFixed(1);
+      }
+      scheduleRefresh();
+      e.preventDefault();
+    });
+    const end = () => { cv._drag = null; };
+    cv.addEventListener('pointerup', end);
+    cv.addEventListener('pointercancel', end);
   }
 
   function zoneStats(curve) {
@@ -237,6 +383,7 @@
     $('sumRdc').textContent = fmtK(d.rdc);
     $('sumL').textContent = d.inductance.toFixed(2) + ' H';
     $('sumC').textContent = (d.cp * 1e12).toFixed(0) + ' pF';
+    $('sumMtl').textContent = Math.round(d.mtl) + ' mm';
     if (peak) {
       $('sumF0').textContent = fmtF(peak.f0);
       $('sumPeak').textContent = fmtDb(peak.peakDb);
@@ -489,7 +636,7 @@
 
   const SPEC_PARAMS = {
     turns: { label: 'Nombre de spires', range: v => [Math.max(2000, v - 4000), Math.min(16000, v + 4000)], steps: 41, fmt: v => Math.round(v) },
-    mtl: { label: 'Longueur moyenne de spire (mm)', range: v => [Math.max(90, v - 70), Math.min(300, v + 70)], steps: 29, fmt: v => Math.round(v) + ' mm' },
+    poleSpan: { label: 'Entre-axe des plots (mm)', range: v => [Math.max(40, v - 15), Math.min(120, v + 15)], steps: 33, fmt: v => (+v).toFixed(1) + ' mm' },
     volPos: { label: 'Position du volume', range: () => [0, 10], steps: 21, fmt: v => v.toFixed(1) },
     tonePos: { label: 'Position du tone', range: () => [0, 10], steps: 21, fmt: v => v.toFixed(1) },
     cabPf: { label: 'Capacité du câble (pF)', range: () => [0, 1000], steps: 21, fmt: v => Math.round(v) + ' pF' },
@@ -680,8 +827,10 @@
   }
   function refresh() {
     const curve = currentCurve();
+    lastCurve = curve;
     updateSummary(curve);
     updateZoneBadges(curve);
+    drawZoneCharts();
     drawFreqChart();
     const active = document.querySelector('.tabpage.active').id;
     if (active === 'tab-compare') drawCompareChart();

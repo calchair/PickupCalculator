@@ -10,8 +10,12 @@ const Physics = (() => {
     scatter: { label: 'Scatter', cF: 0.7, rF: 1.06 }
   };
   const AMP_INPUT_R = 1e6;
+  const BOBBIN_MARGIN = 16;
+  const SPAN_BY_STRINGS = { 6: 50, 7: 59, 8: 68, 10: 86 };
 
   function wireDiameterMm(awg) { return AWG_DIAM[awg] || AWG_DIAM[42]; }
+
+  function computeMtl(poleSpan) { return 2 * (poleSpan + BOBBIN_MARGIN); }
 
   function computeRdc(turns, awg, mtlMm, wind) {
     const d = wireDiameterMm(awg) * 1e-3;
@@ -65,10 +69,11 @@ const Physics = (() => {
   }
 
   function getDerived(params) {
-    const rdc = params.rdcOv != null ? params.rdcOv : computeRdc(params.turns, params.awg, params.mtl, params.wind);
-    const inductance = params.lOv != null ? params.lOv : computeL(params.turns, params.magnet, params.mtl);
+    const mtl = computeMtl(params.poleSpan != null ? params.poleSpan : SPAN_BY_STRINGS[6]);
+    const rdc = params.rdcOv != null ? params.rdcOv : computeRdc(params.turns, params.awg, mtl, params.wind);
+    const inductance = params.lOv != null ? params.lOv : computeL(params.turns, params.magnet, mtl);
     const cp = params.cOv != null ? params.cOv : computeCp(params.turns, params.awg, params.wind);
-    return { rdc, inductance, cp };
+    return { rdc, inductance, cp, mtl };
   }
 
   function responseCurve(p, n) {
@@ -129,31 +134,31 @@ const Physics = (() => {
   const PRESETS = {
     strat: {
       name: 'Single-coil vintage (Strat)',
-      turns: 7800, awg: 42, wind: 'compact', mtl: 140, magnet: 'alnico5',
+      turns: 7800, awg: 42, wind: 'compact', poleSpan: 50, magnet: 'alnico5',
       potVol: 250000, volPos: 10, potTone: 250000, tonePos: 10, toneCap: 22e-9, cabPf: 500,
       rdcOv: null, lOv: null, cOv: null
     },
     paf: {
       name: 'Humbucker PAF',
-      turns: 11200, awg: 42, wind: 'regular', mtl: 130, magnet: 'alnico2',
+      turns: 11200, awg: 42, wind: 'regular', poleSpan: 50, magnet: 'alnico2',
       potVol: 500000, volPos: 10, potTone: 500000, tonePos: 10, toneCap: 22e-9, cabPf: 400,
       rdcOv: null, lOv: null, cOv: null
     },
     hot: {
       name: 'Hot humbucker moderne',
-      turns: 13000, awg: 43, wind: 'compact', mtl: 135, magnet: 'ceramic',
+      turns: 13000, awg: 43, wind: 'compact', poleSpan: 52, magnet: 'ceramic',
       potVol: 500000, volPos: 10, potTone: 500000, tonePos: 10, toneCap: 47e-9, cabPf: 400,
       rdcOv: null, lOv: null, cOv: null
     },
     tele: {
       name: 'Tele bridge vintage',
-      turns: 8200, awg: 42, wind: 'compact', mtl: 155, magnet: 'alnico3',
+      turns: 8200, awg: 42, wind: 'compact', poleSpan: 52, magnet: 'alnico3',
       potVol: 250000, volPos: 10, potTone: 250000, tonePos: 10, toneCap: 47e-9, cabPf: 500,
       rdcOv: null, lOv: null, cOv: null
     },
     p90: {
       name: 'P-90',
-      turns: 9500, awg: 42, wind: 'compact', mtl: 180, magnet: 'alnico4',
+      turns: 9500, awg: 42, wind: 'compact', poleSpan: 52, magnet: 'alnico4',
       potVol: 500000, volPos: 10, potTone: 500000, tonePos: 10, toneCap: 22e-9, cabPf: 400,
       rdcOv: null, lOv: 5.5, cOv: 250e-12
     }
@@ -161,7 +166,8 @@ const Physics = (() => {
 
   return {
     RHO_CU, AWG_DIAM, MAGNET_LABELS, WIND_TYPES, AMP_INPUT_R,
-    wireDiameterMm, computeRdc, computeL, computeCp, getDerived,
+    wireDiameterMm, computeMtl, computeRdc, computeL, computeCp, getDerived,
+    BOBBIN_MARGIN, SPAN_BY_STRINGS,
     transfer, responseCurve, findPeak, estimateQ, stepResponse, responseDuration,
     PRESETS, cAbs
   };
