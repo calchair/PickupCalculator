@@ -29,10 +29,12 @@ const Physics = (() => {
     return k * (mtlMm / 150) * turns * turns;
   }
 
-  function computeCp(turns, awg, wind) {
+  function computeCp(turns, awg, wind, coils) {
     const w = WIND_TYPES[wind] || WIND_TYPES.compact;
     const gF = Math.pow(wireDiameterMm(awg) / AWG_DIAM[42], 0.4);
-    return 16.5e-12 * Math.pow(turns / 1000, 1.2) * w.cF * gF;
+    const mono = 16.5e-12 * Math.pow(turns / 1000, 1.2) * w.cF * gF;
+    const n = coils === 2 ? 2 : 1;
+    return mono * Math.pow(n, -2.2);
   }
 
   function cR(r) { return { re: r, im: 0 }; }
@@ -72,7 +74,7 @@ const Physics = (() => {
     const mtl = computeMtl(params.poleSpan != null ? params.poleSpan : SPAN_BY_STRINGS[6]);
     const rdc = params.rdcOv != null ? params.rdcOv : computeRdc(params.turns, params.awg, mtl, params.wind);
     const inductance = params.lOv != null ? params.lOv : computeL(params.turns, params.magnet, mtl);
-    const cp = params.cOv != null ? params.cOv : computeCp(params.turns, params.awg, params.wind);
+    const cp = params.cOv != null ? params.cOv : computeCp(params.turns, params.awg, params.wind, params.coils);
     return { rdc, inductance, cp, mtl };
   }
 
@@ -96,7 +98,7 @@ const Physics = (() => {
       if (curve.freqs[i] < 400) continue;
       if (curve.db[i] > max) { max = curve.db[i]; idx = i; }
     }
-    if (idx < 0 || max < 1) return null;
+    if (idx < 0 || max < 0.25) return null;
     return { f0: curve.freqs[idx], peakDb: max };
   }
 
@@ -134,33 +136,45 @@ const Physics = (() => {
   const PRESETS = {
     strat: {
       name: 'Single-coil vintage (Strat)',
-      turns: 7800, awg: 42, wind: 'compact', poleSpan: 50, magnet: 'alnico5',
+      turns: 7800, awg: 42, wind: 'compact', poleSpan: 50, magnet: 'alnico5', coils: 1,
       potVol: 250000, volPos: 10, potTone: 250000, tonePos: 10, toneCap: 22e-9, cabPf: 500,
       rdcOv: null, lOv: null, cOv: null
     },
     paf: {
       name: 'Humbucker PAF',
-      turns: 11200, awg: 42, wind: 'regular', poleSpan: 50, magnet: 'alnico2',
+      turns: 11200, awg: 42, wind: 'regular', poleSpan: 50, magnet: 'alnico2', coils: 2,
       potVol: 500000, volPos: 10, potTone: 500000, tonePos: 10, toneCap: 22e-9, cabPf: 400,
       rdcOv: null, lOv: null, cOv: null
     },
     hot: {
       name: 'Hot humbucker moderne',
-      turns: 13000, awg: 43, wind: 'compact', poleSpan: 52, magnet: 'ceramic',
+      turns: 13000, awg: 43, wind: 'compact', poleSpan: 52, magnet: 'ceramic', coils: 2,
       potVol: 500000, volPos: 10, potTone: 500000, tonePos: 10, toneCap: 47e-9, cabPf: 400,
       rdcOv: null, lOv: null, cOv: null
     },
     tele: {
       name: 'Tele bridge vintage',
-      turns: 8200, awg: 42, wind: 'compact', poleSpan: 52, magnet: 'alnico3',
+      turns: 8200, awg: 42, wind: 'compact', poleSpan: 52, magnet: 'alnico3', coils: 1,
       potVol: 250000, volPos: 10, potTone: 250000, tonePos: 10, toneCap: 47e-9, cabPf: 500,
       rdcOv: null, lOv: null, cOv: null
     },
     p90: {
       name: 'P-90',
-      turns: 9500, awg: 42, wind: 'compact', poleSpan: 52, magnet: 'alnico4',
+      turns: 9500, awg: 42, wind: 'compact', poleSpan: 52, magnet: 'alnico4', coils: 1,
       potVol: 500000, volPos: 10, potTone: 500000, tonePos: 10, toneCap: 22e-9, cabPf: 400,
       rdcOv: null, lOv: 5.5, cOv: 250e-12
+    },
+    gibson59: {
+      name: "Gibson '59 PAF (chevalet)",
+      turns: 11900, awg: 42, wind: 'regular', poleSpan: 50, magnet: 'alnico4', coils: 2,
+      potVol: 500000, volPos: 10, potTone: 500000, tonePos: 10, toneCap: 22e-9, cabPf: 400,
+      rdcOv: null, lOv: null, cOv: null
+    },
+    superD: {
+      name: 'DiMarzio Super Distortion (DP100)',
+      turns: 14600, awg: 43, wind: 'compact', poleSpan: 52, magnet: 'ceramic', coils: 2,
+      potVol: 500000, volPos: 10, potTone: 500000, tonePos: 10, toneCap: 22e-9, cabPf: 400,
+      rdcOv: null, lOv: 6.6, cOv: null
     }
   };
 
