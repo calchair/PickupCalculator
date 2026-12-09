@@ -2,7 +2,7 @@
 const Physics = (() => {
   const RHO_CU = 1.724e-8;
   const AWG_DIAM = { 38: 0.1007, 39: 0.0897, 40: 0.0799, 41: 0.0711, 42: 0.0633, 43: 0.0564, 44: 0.0502, 45: 0.0447 };
-  const MAGNET_K = { alnico2: 4.2e-8, alnico3: 3.9e-8, alnico4: 3.6e-8, alnico5: 3.8e-8, ceramic: 4.4e-8 };
+  const MAGNET_K = { alnico2: 4.2e-8, alnico3: 3.9e-8, alnico4: 3.6e-8, alnico5: 4.2e-8, ceramic: 4.4e-8 };
   const MAGNET_LABELS = { alnico2: 'Alnico 2', alnico3: 'Alnico 3', alnico4: 'Alnico 4', alnico5: 'Alnico 5', ceramic: 'Céramique' };
   const WIND_TYPES = {
     compact: { label: 'Compact', cF: 1.0, rF: 1.0 },
@@ -32,9 +32,9 @@ const Physics = (() => {
   function computeCp(turns, awg, wind, coils) {
     const w = WIND_TYPES[wind] || WIND_TYPES.compact;
     const gF = Math.pow(wireDiameterMm(awg) / AWG_DIAM[42], 0.4);
-    const mono = 16.5e-12 * Math.pow(turns / 1000, 1.2) * w.cF * gF;
     const n = coils === 2 ? 2 : 1;
-    return mono * Math.pow(n, -2.2);
+    const cCoil = 138e-12 * Math.pow(turns / n / 8000, 0.4) * gF * w.cF;
+    return cCoil / n;
   }
 
   function cR(r) { return { re: r, im: 0 }; }
@@ -136,7 +136,7 @@ const Physics = (() => {
   const PRESETS = {
     strat: {
       name: 'Single-coil vintage (Strat)',
-      turns: 7800, awg: 42, wind: 'compact', poleSpan: 50, magnet: 'alnico5', coils: 1,
+      turns: 7800, awg: 42, wind: 'compact', poleSpan: 52, magnet: 'alnico5', coils: 1,
       potVol: 250000, volPos: 10, potTone: 250000, tonePos: 10, toneCap: 22e-9, cabPf: 500,
       rdcOv: null, lOv: null, cOv: null
     },
@@ -160,9 +160,15 @@ const Physics = (() => {
     },
     p90: {
       name: 'P-90',
-      turns: 9500, awg: 42, wind: 'compact', poleSpan: 52, magnet: 'alnico4', coils: 1,
+      turns: 10500, awg: 42, wind: 'compact', poleSpan: 52, magnet: 'alnico4', coils: 1,
       potVol: 500000, volPos: 10, potTone: 500000, tonePos: 10, toneCap: 22e-9, cabPf: 400,
-      rdcOv: null, lOv: 5.5, cOv: 250e-12
+      rdcOv: null, lOv: 5.5, cOv: null
+    },
+    pv65: {
+      name: "Fender Pure Vintage '65 (Strat)",
+      turns: 8100, awg: 42, wind: 'regular', poleSpan: 52, magnet: 'alnico5', coils: 1,
+      potVol: 250000, volPos: 10, potTone: 250000, tonePos: 10, toneCap: 22e-9, cabPf: 500,
+      rdcOv: null, lOv: null, cOv: null
     },
     gibson59: {
       name: "Gibson '59 PAF (chevalet)",
