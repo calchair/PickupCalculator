@@ -1,0 +1,169 @@
+'use strict';
+const Physics = (() => {
+  const RHO_CU = 1.724e-8;
+  const AWG_DIAM = { 38: 0.1007, 39: 0.0897, 40: 0.0799, 41: 0.0711, 42: 0.0633, 43: 0.0564, 44: 0.0502, 45: 0.0447 };
+  const MAGNET_K = { alnico2: 4.2e-8, alnico3: 3.9e-8, alnico4: 3.6e-8, alnico5: 3.8e-8, ceramic: 4.4e-8 };
+  const MAGNET_LABELS = { alnico2: 'Alnico 2', alnico3: 'Alnico 3', alnico4: 'Alnico 4', alnico5: 'Alnico 5', ceramic: 'Céramique' };
+  const WIND_TYPES = {
+    compact: { label: 'Compact', cF: 1.0, rF: 1.0 },
+    regular: { label: 'Régulier (hélicoïdal)', cF: 0.85, rF: 1.02 },
+    scatter: { label: 'Scatter', cF: 0.7, rF: 1.06 }
+  };
+  const AMP_INPUT_R = 1e6;
+
+  function wireDiameterMm(awg) { return AWG_DIAM[awg] || AWG_DIAM[42]; }
+
+  function computeRdc(turns, awg, mtlMm, wind) {
+    const d = wireDiameterMm(awg) * 1e-3;
+    const area = Math.PI / 4 * d * d;
+    const len = turns * (mtlMm * 1e-3);
+    return RHO_CU * len / area * (WIND_TYPES[wind] ? WIND_TYPES[wind].rF : 1);
+  }
+
+  function computeL(turns, magnet, mtlMm) {
+    const k = MAGNET_K[magnet] || MAGNET_K.alnico5;
+    return k * (mtlMm / 150) * turns * turns;
+  }
+
+  function computeCp(turns, awg, wind) {
+    const w = WIND_TYPES[wind] || WIND_TYPES.compact;
+    const gF = Math.pow(wireDiameterMm(awg) / AWG_DIAM[42], 0.4);
+    return 16.5e-12 * Math.pow(turns / 1000, 1.2) * w.cF * gF;
+  }
+
+  function cR(r) { return { re: r, im: 0 }; }
+  function cAdd(a, b) { return { re: a.re + b.re, im: a.im + b.im }; }
+  function cMul(a, b) { return { re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re }; }
+  function cDiv(a, b) {
+    const d = b.re * b.re + b.im * b.im;
+    return { re: (a.re * b.re + a.im * b.im) / d, im: (a.im * b.re - a.re * b.im) / d };
+  }
+  function cAbs(a) { return Math.hypot(a.re, a.im); }
+  function cSer(a, b) { return cAdd(a, b); }
+  function cPar(a, b) { return cDiv(cMul(a, b), cAdd(a, b)); }
+  function cInd(w, l) { return { re: 0, im: w * l }; }
+  function cCap(w, c) { return { re: 0, im: -1 / (w * c) }; }
+
+  function loadImpedance(f, p) {
+    const w = 2 * Math.PI * f;
+    const rVol = p.potVol * Math.max(p.volPos / 10, 0.02);
+    let z = cR(rVol);
+    const rTone = p.potTone * (p.tonePos / 10);
+    if (p.toneCap > 0) z = cPar(z, cSer(cR(rTone), cCap(w, p.toneCap)));
+    z = cPar(z, cR(AMP_INPUT_R));
+    if (p.cabPf > 0) z = cPar(z, cCap(w, p.cabPf * 1e-12));
+    return z;
+  }
+
+  function transfer(f, p) {
+    const w = 2 * Math.PI * f;
+    const zW = cSer(cR(p.rdc), cInd(w, p.inductance));
+    let zPar = loadImpedance(f, p);
+    if (p.cp > 0) zPar = cPar(zPar, cCap(w, p.cp));
+    const volGain = Math.max(p.volPos / 10, 0);
+    return { H: cDiv(zPar, cAdd(zW, zPar)), volGain };
+  }
+
+  function getDerived(params) {
+    const rdc = params.rdcOv != null ? params.rdcOv : computeRdc(params.turns, params.awg, params.mtl, params.wind);
+    const inductance = params.lOv != null ? params.lOv : computeL(params.turns, params.magnet, params.mtl);
+    const cp = params.cOv != null ? params.cOv : computeCp(params.turns, params.awg, params.wind);
+    return { rdc, inductance, cp };
+  }
+
+  function responseCurve(p, n) {
+    n = n || 360;
+    const fmin = 20, fmax = 20000;
+    const freqs = [], db = [];
+    for (let i = 0; i < n; i++) {
+      const f = fmin * Math.pow(fmax / fmin, i / (n - 1));
+      const t = transfer(f, p);
+      const mag = cAbs(t.H) * t.volGain;
+      freqs.push(f);
+      db.push(20 * Math.log10(Math.max(mag, 1e-9)));
+    }
+    return { freqs, db };
+  }
+
+  function findPeak(curve) {
+    let idx = -1, max = -Infinity;
+    for (let i = 0; i < curve.freqs.length; i++) {
+      if (curve.freqs[i] < 400) continue;
+      if (curve.db[i] > max) { max = curve.db[i]; idx = i; }
+    }
+    if (idx < 0 || max < 1) return null;
+    return { f0: curve.freqs[idx], peakDb: max };
+  }
+
+  function estimateQ(peakDb) { return Math.pow(10, peakDb / 20); }
+
+  function stepResponse(peakDb, f0, durMs, n) {
+    n = n || 420;
+    const q = Math.max(estimateQ(peakDb), 0.5);
+    const zeta = Math.min(Math.max(1 / (2 * q), 0.02), 2);
+    const w0 = 2 * Math.PI * f0;
+    const t = [], y = [];
+    const sq = Math.sqrt(Math.abs(1 - zeta * zeta));
+    for (let i = 0; i < n; i++) {
+      const tt = (i / (n - 1)) * durMs / 1000;
+      let v;
+      if (zeta < 1) {
+        v = 1 - Math.exp(-zeta * w0 * tt) * (Math.cos(sq * w0 * tt) + (zeta / sq) * Math.sin(sq * w0 * tt));
+      } else {
+        const s = Math.sqrt(zeta * zeta - 1);
+        v = 1 - Math.exp(-zeta * w0 * tt) * (Math.cosh(s * w0 * tt) + (zeta / s) * Math.sinh(s * w0 * tt));
+      }
+      t.push(tt * 1000);
+      y.push(v);
+    }
+    return { t, y };
+  }
+
+  function responseDuration(peakDb, f0) {
+    const q = Math.max(estimateQ(peakDb), 0.5);
+    const zeta = Math.min(Math.max(1 / (2 * q), 0.02), 2);
+    const dur = 5 / (zeta * f0) * 1000;
+    return Math.min(Math.max(dur, 1.5), 30);
+  }
+
+  const PRESETS = {
+    strat: {
+      name: 'Single-coil vintage (Strat)',
+      turns: 7800, awg: 42, wind: 'compact', mtl: 140, magnet: 'alnico5',
+      potVol: 250000, volPos: 10, potTone: 250000, tonePos: 10, toneCap: 22e-9, cabPf: 500,
+      rdcOv: null, lOv: null, cOv: null
+    },
+    paf: {
+      name: 'Humbucker PAF',
+      turns: 11200, awg: 42, wind: 'regular', mtl: 130, magnet: 'alnico2',
+      potVol: 500000, volPos: 10, potTone: 500000, tonePos: 10, toneCap: 22e-9, cabPf: 400,
+      rdcOv: null, lOv: null, cOv: null
+    },
+    hot: {
+      name: 'Hot humbucker moderne',
+      turns: 13000, awg: 43, wind: 'compact', mtl: 135, magnet: 'ceramic',
+      potVol: 500000, volPos: 10, potTone: 500000, tonePos: 10, toneCap: 47e-9, cabPf: 400,
+      rdcOv: null, lOv: null, cOv: null
+    },
+    tele: {
+      name: 'Tele bridge vintage',
+      turns: 8200, awg: 42, wind: 'compact', mtl: 155, magnet: 'alnico3',
+      potVol: 250000, volPos: 10, potTone: 250000, tonePos: 10, toneCap: 47e-9, cabPf: 500,
+      rdcOv: null, lOv: null, cOv: null
+    },
+    p90: {
+      name: 'P-90',
+      turns: 9500, awg: 42, wind: 'compact', mtl: 180, magnet: 'alnico4',
+      potVol: 500000, volPos: 10, potTone: 500000, tonePos: 10, toneCap: 22e-9, cabPf: 400,
+      rdcOv: null, lOv: 5.5, cOv: 250e-12
+    }
+  };
+
+  return {
+    RHO_CU, AWG_DIAM, MAGNET_LABELS, WIND_TYPES, AMP_INPUT_R,
+    wireDiameterMm, computeRdc, computeL, computeCp, getDerived,
+    transfer, responseCurve, findPeak, estimateQ, stepResponse, responseDuration,
+    PRESETS, cAbs
+  };
+})();
+if (typeof module !== 'undefined') module.exports = Physics;

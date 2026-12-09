@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Calculateur de Micros — Courbe de fréquence</title>
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+</head>
+<body>
+<header>
+  <div class="brand"><img src="icon.svg" alt=""><h1>Calculateur de Micros</h1></div>
+  <div class="header-actions">
+    <select id="presetSelect" title="Presets">
+      <option value="">— Preset —</option>
+    </select>
+    <button id="saveConfigBtn" class="btn">＋ Comparer</button>
+    <button id="exportBtn" class="btn">Exporter</button>
+    <button id="importBtn" class="btn">Importer</button>
+    <input type="file" id="importFile" accept=".json" hidden>
+  </div>
+</header>
+
+<main>
+  <aside id="controls">
+    <section class="group">
+      <h2>Bobinage</h2>
+      <div class="ctl">
+        <label>Nombre de spires <output id="turnsOut"></output></label>
+        <input type="range" id="turns" min="2000" max="16000" step="100">
+      </div>
+      <div class="ctl">
+        <label>Calibre de fil</label>
+        <select id="awg"></select>
+      </div>
+      <div class="ctl">
+        <label>Type de bobinage</label>
+        <select id="wind"></select>
+      </div>
+      <div class="ctl">
+        <label>Longueur moyenne de spire <output id="mtlOut"></output></label>
+        <input type="range" id="mtl" min="90" max="300" step="5">
+      </div>
+    </section>
+
+    <section class="group">
+      <h2>Aimant</h2>
+      <div class="ctl">
+        <label>Type d'aimant</label>
+        <select id="magnet"></select>
+      </div>
+    </section>
+
+    <section class="group">
+      <h2>Circuit de charge</h2>
+      <div class="ctl">
+        <label>Pot de volume</label>
+        <select id="potVol">
+          <option value="125000">125 kΩ</option>
+          <option value="250000">250 kΩ</option>
+          <option value="500000">500 kΩ</option>
+          <option value="1000000">1 MΩ</option>
+        </select>
+      </div>
+      <div class="ctl">
+        <label>Position volume <output id="volPosOut"></output></label>
+        <input type="range" id="volPos" min="0" max="10" step="0.5">
+      </div>
+      <div class="ctl">
+        <label>Pot de tone</label>
+        <select id="potTone">
+          <option value="250000">250 kΩ</option>
+          <option value="500000">500 kΩ</option>
+        </select>
+      </div>
+      <div class="ctl">
+        <label>Position tone <output id="tonePosOut"></output></label>
+        <input type="range" id="tonePos" min="0" max="10" step="0.5">
+      </div>
+      <div class="ctl">
+        <label>Condensateur de tone</label>
+        <select id="toneCap">
+          <option value="10e-9">10 nF</option>
+          <option value="15e-9">15 nF</option>
+          <option value="22e-9">22 nF</option>
+          <option value="33e-9">33 nF</option>
+          <option value="47e-9">47 nF</option>
+          <option value="100e-9">100 nF</option>
+        </select>
+      </div>
+      <div class="ctl">
+        <label>Capacité du câble <output id="cabPfOut"></output></label>
+        <input type="range" id="cabPf" min="0" max="1000" step="25">
+      </div>
+    </section>
+
+    <section class="group">
+      <h2>Mode expert</h2>
+      <div class="ctl check">
+        <label><input type="checkbox" id="rdcOvOn"> Forcer la résistance DC</label>
+        <input type="number" id="rdcOv" min="500" max="30000" step="50" disabled>
+      </div>
+      <div class="ctl check">
+        <label><input type="checkbox" id="lOvOn"> Forcer l'inductance (H)</label>
+        <input type="number" id="lOv" min="0.2" max="15" step="0.1" disabled>
+      </div>
+      <div class="ctl check">
+        <label><input type="checkbox" id="cOvOn"> Forcer la capacité parasite (pF)</label>
+        <input type="number" id="cOv" min="20" max="800" step="5" disabled>
+      </div>
+    </section>
+
+    <section class="group summary">
+      <h2>Grandeurs calculées</h2>
+      <div class="sum-grid">
+        <div><span>RDC</span><b id="sumRdc"></b></div>
+        <div><span>Inductance</span><b id="sumL"></b></div>
+        <div><span>Capa. parasite</span><b id="sumC"></b></div>
+        <div><span>Pic f₀</span><b id="sumF0"></b></div>
+        <div><span>Amplitude pic</span><b id="sumPeak"></b></div>
+        <div><span>Q (estimé)</span><b id="sumQ"></b></div>
+      </div>
+    </section>
+  </aside>
+
+  <section id="views">
+    <nav class="tabs">
+      <button class="tab active" data-tab="curve">Courbe de fréquence</button>
+      <button class="tab" data-tab="compare">Comparaison</button>
+      <button class="tab" data-tab="spec">Spectrogramme</button>
+      <button class="tab" data-tab="time">Réponse temporelle</button>
+    </nav>
+
+    <div id="tab-curve" class="tabpage active">
+      <div class="chart-wrap"><canvas id="freqChart"></canvas><div id="chartTip" class="tip" hidden></div></div>
+      <p class="hint">Glissez le doigt ou la souris sur le graphique pour lire fréquence / niveau. Bandes colorées : zones de confort (limites éditables ci-dessous).</p>
+      <div id="zonesPanel"></div>
+    </div>
+
+    <div id="tab-compare" class="tabpage">
+      <p class="hint">Utilisez « ＋ Comparer » pour figer la configuration courante. Les courbes sauvegardées restent affichées sur la courbe de fréquence.</p>
+      <div class="chart-wrap small"><canvas id="compareChart"></canvas></div>
+      <div id="compareLegend"></div>
+      <div class="table-wrap">
+        <table id="compareTable"></table>
+      </div>
+    </div>
+
+    <div id="tab-spec" class="tabpage">
+      <div class="ctl">
+        <label>Paramètre balayé</label>
+        <select id="specParam"></select>
+      </div>
+      <div class="chart-wrap tall"><canvas id="specChart"></canvas></div>
+      <p class="hint" id="specHint"></p>
+    </div>
+
+    <div id="tab-time" class="tabpage">
+      <div class="chart-wrap"><canvas id="timeChart"></canvas></div>
+      <p class="hint">Réponse à un échelon du système résonant chargé (attaque de corde idéalisée). Le dépassement et l'oscillation illustrent la sonorité du pic de résonance.</p>
+    </div>
+  </section>
+</main>
+
+<script src="physics.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
