@@ -148,8 +148,13 @@
     </nav>
 
     <div id="tab-curve" class="tabpage active">
-      <div class="chart-wrap"><canvas id="freqChart"></canvas><div id="chartTip" class="tip" hidden></div></div>
-      <p class="hint">Glissez le doigt ou la souris sur le graphique pour lire fréquence / niveau. Bandes colorées : zones de confort — ajustez les limites en tirant les lignes pointillées dans les mini-graphiques ci-dessous.</p>
+      <div class="viewtoggle">
+        <button id="viewCurve" class="vbtn active">Courbe</button>
+        <button id="viewBars" class="vbtn">Colonnes</button>
+      </div>
+      <div class="chart-wrap" id="curveWrap"><canvas id="freqChart"></canvas><div id="chartTip" class="tip" hidden></div></div>
+      <div class="chart-wrap" id="barsWrap" hidden><canvas id="barsChart"></canvas></div>
+      <p class="hint">Glissez le doigt ou la souris sur le graphique pour lire fréquence / niveau. Bandes colorées : zones de confort — ajustez les limites en tirant les lignes pointillées dans les mini-graphiques ci-dessous. Vue « Colonnes » : niveau moyen par bande comparé aux limites.</p>
       <div id="zonesPanel"></div>
     </div>
 

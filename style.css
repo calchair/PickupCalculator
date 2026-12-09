@@ -74,6 +74,13 @@ input:disabled { opacity: .45; }
 .chart-wrap canvas { display: block; width: 100%; height: 420px; }
 .chart-wrap.small canvas { height: 300px; }
 .chart-wrap.tall canvas { height: 480px; }
+.chart-wrap.bars canvas { height: 300px; }
+.viewtoggle { display: flex; gap: 6px; margin-bottom: 8px; }
+.vbtn {
+  background: var(--panel); border: 1px solid var(--border); color: var(--muted);
+  border-radius: 999px; padding: 6px 14px; cursor: pointer; font: inherit; font-size: 13px;
+}
+.vbtn.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 .tip {
   position: absolute; pointer-events: none; background: rgba(16,21,28,.94);
   border: 1px solid var(--border); border-radius: 8px; padding: 6px 9px;
