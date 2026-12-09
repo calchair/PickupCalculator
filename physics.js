@@ -193,9 +193,15 @@ const Physics = (() => {
       potVol: 500000, volPos: 10, potTone: 500000, tonePos: 10, toneCap: 47e-9, cabPf: 400,
       rdcOv: null, lOv: null, cOv: null
     },
-    tele: {
-      name: 'Tele bridge vintage',
-      turns: 8200, awg: 42, wind: 'compact', poleSpan: 52, magnet: 'alnico3', coils: 1, type: 'single',
+    teleNeck: {
+      name: 'Tele vintage — manche',
+      turns: 8700, awg: 42, wind: 'compact', poleSpan: 50, magnet: 'alnico3', coils: 1, type: 'single',
+      potVol: 250000, volPos: 10, potTone: 250000, tonePos: 10, toneCap: 47e-9, cabPf: 500,
+      rdcOv: null, lOv: null, cOv: null
+    },
+    teleBridge: {
+      name: 'Tele vintage — chevalet',
+      turns: 9250, awg: 42, wind: 'compact', poleSpan: 52, magnet: 'alnico3', coils: 1, type: 'single',
       potVol: 250000, volPos: 10, potTone: 250000, tonePos: 10, toneCap: 47e-9, cabPf: 500,
       rdcOv: null, lOv: null, cOv: null
     },
