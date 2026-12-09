@@ -2,7 +2,7 @@
 const Physics = (() => {
   const RHO_CU = 1.724e-8;
   const AWG_DIAM = { 38: 0.1007, 39: 0.0897, 40: 0.0799, 41: 0.0711, 42: 0.0633, 43: 0.0564, 44: 0.0502, 45: 0.0447 };
-  const MAGNET_K = { alnico2: 4.2e-8, alnico3: 3.9e-8, alnico4: 3.6e-8, alnico5: 4.2e-8, ceramic: 4.4e-8 };
+  const MAGNET_LF = { alnico2: 0.97, alnico3: 0.95, alnico4: 1.0, alnico5: 1.0, ceramic: 1.03 };
   const MAGNET_LABELS = { alnico2: 'Alnico 2', alnico3: 'Alnico 3', alnico4: 'Alnico 4', alnico5: 'Alnico 5', ceramic: 'Céramique' };
   const WIND_TYPES = {
     compact: { label: 'Compact', cF: 1.0, rF: 1.0 },
@@ -24,9 +24,9 @@ const Physics = (() => {
     return RHO_CU * len / area * (WIND_TYPES[wind] ? WIND_TYPES[wind].rF : 1);
   }
 
-  function computeL(turns, magnet, mtlMm) {
-    const k = MAGNET_K[magnet] || MAGNET_K.alnico5;
-    return k * (mtlMm / 150) * turns * turns;
+  function computeL(turns, magnet) {
+    const f = MAGNET_LF[magnet] || 1;
+    return 0.2 * Math.pow(turns / 1000, 1.25) * f;
   }
 
   function computeCp(turns, awg, wind, coils) {
@@ -73,7 +73,7 @@ const Physics = (() => {
   function getDerived(params) {
     const mtl = computeMtl(params.poleSpan != null ? params.poleSpan : SPAN_BY_STRINGS[6]);
     const rdc = params.rdcOv != null ? params.rdcOv : computeRdc(params.turns, params.awg, mtl, params.wind);
-    const inductance = params.lOv != null ? params.lOv : computeL(params.turns, params.magnet, mtl);
+    const inductance = params.lOv != null ? params.lOv : computeL(params.turns, params.magnet);
     const cp = params.cOv != null ? params.cOv : computeCp(params.turns, params.awg, params.wind, params.coils);
     return { rdc, inductance, cp, mtl };
   }
@@ -169,6 +169,24 @@ const Physics = (() => {
       turns: 8100, awg: 42, wind: 'regular', poleSpan: 52, magnet: 'alnico5', coils: 1,
       potVol: 250000, volPos: 10, potTone: 250000, tonePos: 10, toneCap: 22e-9, cabPf: 500,
       rdcOv: null, lOv: null, cOv: null
+    },
+    jb: {
+      name: 'Seymour Duncan SH-4 JB (chevalet)',
+      turns: 19000, awg: 42, wind: 'compact', poleSpan: 50, magnet: 'alnico5', coils: 2,
+      potVol: 500000, volPos: 10, potTone: 500000, tonePos: 10, toneCap: 22e-9, cabPf: 400,
+      rdcOv: 16400, lOv: null, cOv: null
+    },
+    jazz: {
+      name: 'Seymour Duncan SH-2 Jazz (manche)',
+      turns: 10400, awg: 42, wind: 'regular', poleSpan: 50, magnet: 'alnico5', coils: 2,
+      potVol: 500000, volPos: 10, potTone: 500000, tonePos: 10, toneCap: 22e-9, cabPf: 400,
+      rdcOv: null, lOv: null, cOv: null
+    },
+    df: {
+      name: 'Seymour Duncan Dirty Fingers (SH-8, chevalet)',
+      turns: 16450, awg: 42, wind: 'compact', poleSpan: 50, magnet: 'ceramic', coils: 2,
+      potVol: 500000, volPos: 10, potTone: 500000, tonePos: 10, toneCap: 22e-9, cabPf: 400,
+      rdcOv: 14610, lOv: null, cOv: null
     },
     gibson59: {
       name: "Gibson '59 PAF (chevalet)",
